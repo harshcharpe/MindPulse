@@ -1,3 +1,5 @@
+import type { CategoryBreakdown, CognitiveCategory, GameManagerState } from './types';
+
 export const BASE_ROUND_DURATION_MS = 4000;
 export const SPRINT_DURATION_MS = 60000;
 export const INITIAL_LIVES = 3;
@@ -48,4 +50,62 @@ export function computeAccuracy(clearedRounds: number, failedRounds: number): nu
 export function computeDifficultyLevel(clearedRounds: number): number {
   const level = MIN_DIFFICULTY_LEVEL + Math.floor(Math.max(0, clearedRounds) / ROUNDS_PER_DIFFICULTY_LEVEL);
   return Math.min(MAX_DIFFICULTY_LEVEL, Math.max(MIN_DIFFICULTY_LEVEL, level));
+}
+
+export interface CognitiveCategoryMeta {
+  id: CognitiveCategory;
+  label: string;
+  barClass: string;
+}
+
+export const COGNITIVE_CATEGORIES: readonly CognitiveCategoryMeta[] = [
+  { id: 'impulse', label: 'Impulse Control', barClass: 'bg-cyan-400' },
+  { id: 'visual', label: 'Visual Speed', barClass: 'bg-violet-400' },
+  { id: 'memory', label: 'Working Memory', barClass: 'bg-amber-400' },
+  { id: 'logic', label: 'Logic & Math', barClass: 'bg-emerald-400' },
+];
+
+export function createEmptyCategoryBreakdown(): CategoryBreakdown {
+  return {
+    impulse: { cleared: 0, failed: 0 },
+    visual: { cleared: 0, failed: 0 },
+    memory: { cleared: 0, failed: 0 },
+    logic: { cleared: 0, failed: 0 },
+  };
+}
+
+export function computeCategoryAccuracy(
+  stats: CategoryBreakdown,
+  category: CognitiveCategory
+): { accuracy: number | null; cleared: number; total: number } {
+  const { cleared, failed } = stats[category];
+  const total = cleared + failed;
+  if (total === 0) {
+    return { accuracy: null, cleared: 0, total: 0 };
+  }
+  return {
+    accuracy: Math.round((cleared / total) * 100),
+    cleared,
+    total,
+  };
+}
+
+export function buildScoreSummaryText(state: GameManagerState): string {
+  const modeLabel = state.mode === 'ENDLESS' ? 'Endless Mode' : '60-Second Sprint';
+  const overallAccuracy = computeAccuracy(state.clearedRounds, state.failedRounds);
+
+  const lines = [
+    `⚡ SYNAPSE RUSH — ${modeLabel}`,
+    `🏆 Score: ${state.score.toLocaleString()} | 🎯 Accuracy: ${overallAccuracy}% | 🔥 Best Streak: ${state.longestStreak}`,
+    `🚀 Peak Speed: ${state.speedMultiplier.toFixed(1)}x (${state.clearedRounds} rounds cleared)`,
+    '',
+    '🧠 Cognitive Breakdown:',
+    ...COGNITIVE_CATEGORIES.map(({ id, label }) => {
+      const { accuracy, cleared, total } = computeCategoryAccuracy(state.categoryStats, id);
+      const pctText = accuracy === null ? '—' : `${accuracy}%`;
+      return `• ${label}: ${pctText} (${cleared}/${total})`;
+    }),
+  ];
+
+  return lines.join('\n');
 }

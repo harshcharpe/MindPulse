@@ -1,8 +1,19 @@
+import type { ThemeId } from './themes';
+
 export type GameState = 'START' | 'PLAYING' | 'GAME_OVER';
 
 export type GameMode = 'ENDLESS' | 'SPRINT';
 
 export type RoundOutcome = 'pass' | 'fail' | 'timeout';
+
+export type CognitiveCategory = 'impulse' | 'visual' | 'memory' | 'logic';
+
+export interface CategoryStat {
+  cleared: number;
+  failed: number;
+}
+
+export type CategoryBreakdown = Record<CognitiveCategory, CategoryStat>;
 
 export interface HighScores {
   endless: number;
@@ -14,6 +25,7 @@ export interface RoundFeedback {
   nonce: number;
   speedUp: boolean;
   pointsDelta: number;
+  unlockedTheme?: ThemeId;
 }
 
 export interface GameManagerState {
@@ -36,4 +48,8 @@ export interface GameManagerState {
   lastFeedback: RoundFeedback | null;
   highScores: HighScores;
   isNewHighScore: boolean;
+  activeTheme: ThemeId;
+  unlockedThemes: ThemeId[];
+  bestStreakEver: number;
+  categoryStats: CategoryBreakdown;
 }

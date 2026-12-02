@@ -34,11 +34,11 @@ const ALL_SHAPES: readonly OddShapeId[] = [
 ];
 
 const COLOR_CLASSES = [
-  'text-cyan-400',
-  'text-emerald-400',
-  'text-amber-400',
-  'text-violet-400',
-  'text-sky-400',
+  'text-cyan-400 sr-icon-cyan',
+  'text-emerald-400 sr-icon-emerald',
+  'text-amber-400 sr-icon-amber',
+  'text-violet-400 sr-icon-violet',
+  'text-sky-400 sr-icon-sky',
 ] as const;
 
 const BASE_ROTATIONS = [0, 90, 180, 270] as const;

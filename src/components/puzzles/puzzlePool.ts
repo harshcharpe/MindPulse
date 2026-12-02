@@ -1,6 +1,10 @@
+import { CountTheFlashes } from './CountTheFlashes';
 import { FlashMemory } from './FlashMemory';
+import { MissingSequence } from './MissingSequence';
 import { OddOneOutGrid } from './OddOneOutGrid';
+import { OppositeArrow } from './OppositeArrow';
 import { RapidMathCompare } from './RapidMathCompare';
+import { RuleSwitcher } from './RuleSwitcher';
 import { StroopColorTrap } from './StroopColorTrap';
 import type { PuzzleDefinition } from './types';
 
@@ -9,25 +13,57 @@ export const PUZZLE_POOL: readonly PuzzleDefinition[] = [
     id: 'stroop-color-trap',
     name: 'Stroop Color Trap',
     banner: 'COLOR TRAP',
+    category: 'impulse',
     Component: StroopColorTrap,
   },
   {
     id: 'rapid-math-compare',
     name: 'Rapid Math Compare',
     banner: 'MATH COMPARE',
+    category: 'logic',
     Component: RapidMathCompare,
   },
   {
     id: 'odd-one-out-grid',
     name: 'Odd-One-Out Grid',
     banner: 'ODD ONE',
+    category: 'visual',
     Component: OddOneOutGrid,
   },
   {
     id: 'flash-memory',
     name: 'Flash Memory',
     banner: 'FLASH MEMORY',
+    category: 'memory',
     Component: FlashMemory,
+  },
+  {
+    id: 'opposite-arrow',
+    name: 'Opposite Arrow',
+    banner: 'ARROW TRAP',
+    category: 'impulse',
+    Component: OppositeArrow,
+  },
+  {
+    id: 'missing-sequence',
+    name: 'Missing Sequence',
+    banner: 'PATTERN LOCK',
+    category: 'logic',
+    Component: MissingSequence,
+  },
+  {
+    id: 'rule-switcher',
+    name: 'Rule Switcher',
+    banner: 'RULE SWITCH',
+    category: 'visual',
+    Component: RuleSwitcher,
+  },
+  {
+    id: 'count-the-flashes',
+    name: 'Count the Flashes',
+    banner: 'COUNT FLASH',
+    category: 'memory',
+    Component: CountTheFlashes,
   },
 ];
 

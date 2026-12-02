@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gauge, Zap } from 'lucide-react';
-import type { RoundFeedback } from '../../game/types';
+import { Gauge, Sparkles, Zap } from 'lucide-react';
+import { getThemeById } from '../../game/themes';
+import type { CognitiveCategory, RoundFeedback } from '../../game/types';
 import { PUZZLE_POOL, selectNextPuzzle } from './puzzlePool';
 import type { PuzzleDefinition } from './types';
 
@@ -15,6 +16,7 @@ interface PuzzlePoolManagerProps {
   onSuccess: () => void;
   onFailure: () => void;
   onTimerPauseChange?: (paused: boolean) => void;
+  onCategoryChange?: (category: CognitiveCategory) => void;
   puzzles?: readonly PuzzleDefinition[];
 }
 
@@ -27,6 +29,7 @@ export function PuzzlePoolManager({
   onSuccess,
   onFailure,
   onTimerPauseChange,
+  onCategoryChange,
   puzzles = PUZZLE_POOL,
 }: PuzzlePoolManagerProps) {
   const [selection, setSelection] = useState<{
@@ -81,34 +84,42 @@ export function PuzzlePoolManager({
     onTimerPauseChange?.(isTransitioning || puzzleTimerPaused);
   }, [isTransitioning, puzzleTimerPaused, onTimerPauseChange]);
 
+  // Sync the active puzzle's cognitive category for Pass/Fail/Timeout telemetry.
+  useEffect(() => {
+    onCategoryChange?.(selection.puzzle.category);
+  }, [selection.puzzle.category, onCategoryChange]);
+
   const isErrorFeedback =
     lastFeedback?.type === 'fail' || lastFeedback?.type === 'timeout';
   const isPassFeedback = lastFeedback?.type === 'pass';
 
-  const arenaBorderClass = isErrorFeedback
-    ? 'border-rose-500/80 shadow-rose-500/20'
+  const arenaGlowClass = isErrorFeedback
+    ? 'sr-glow-error'
     : isPassFeedback
-      ? 'border-emerald-400/75 animate-flash-green'
-      : 'border-slate-800 shadow-cyan-950/20';
+      ? 'animate-flash-green'
+      : 'sr-glow-cyan';
 
   const ActivePuzzle = selection.puzzle.Component;
+  const unlockedThemeName = lastFeedback?.unlockedTheme
+    ? getThemeById(lastFeedback.unlockedTheme).name
+    : null;
 
   return (
     <main className="mx-auto my-2 flex w-full max-w-2xl flex-1 flex-col items-center justify-center gap-2.5 sm:my-4 sm:gap-4">
       {/* Bold 2-Word Instruction Banner */}
       <div className="text-center">
-        <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-slate-800 bg-slate-900/90 px-3 py-0.5 text-[11px] font-medium text-slate-400 sm:px-3.5 sm:py-1 sm:text-xs">
+        <div className="sr-glass sr-muted inline-flex flex-wrap items-center justify-center gap-2 rounded-full px-3 py-0.5 text-[11px] font-medium sm:px-3.5 sm:py-1 sm:text-xs">
           <span>Round {roundNumber}</span>
-          <span className="text-slate-600">•</span>
-          <span className="inline-flex items-center gap-1 font-mono text-cyan-300">
+          <span className="opacity-40">•</span>
+          <span className="sr-accent inline-flex items-center gap-1 font-mono">
             <Gauge className="h-3.5 w-3.5" />
             {speedMultiplier.toFixed(1)}x Speed
           </span>
-          <span className="text-slate-600">•</span>
-          <span className="font-mono text-violet-300">Lv. {difficultyLevel}/10</span>
+          <span className="opacity-40">•</span>
+          <span className="sr-accent-2 font-mono">Lv. {difficultyLevel}/10</span>
         </div>
 
-        <h2 className="mt-1.5 text-2xl font-black uppercase tracking-wider text-white sm:mt-2 sm:text-4xl">
+        <h2 className="sr-ink mt-1.5 text-2xl font-black uppercase tracking-wider sm:mt-2 sm:text-4xl">
           {selection.puzzle.banner}
         </h2>
       </div>
@@ -116,60 +127,69 @@ export function PuzzlePoolManager({
       {/* Central Puzzle Arena */}
       <section
         key={lastFeedback?.nonce ?? 0}
-        className={`relative w-full rounded-3xl border bg-slate-900/80 p-3.5 shadow-2xl backdrop-blur-xl transition-colors sm:p-6 ${arenaBorderClass}`}
+        className={`sr-glass relative w-full rounded-3xl p-3.5 transition-colors sm:p-6 ${arenaGlowClass}`}
       >
         {/* Floating Score Popup on Success */}
         {isPassFeedback && lastFeedback && (
           <div
             key={`score-${lastFeedback.nonce}`}
-            className="animate-float-score pointer-events-none absolute left-1/2 top-2 z-20 font-mono text-2xl font-black text-emerald-300 drop-shadow-[0_0_12px_rgba(16,185,129,0.8)] sm:text-3xl"
+            className="animate-float-score pointer-events-none absolute left-1/2 top-2 z-20 font-mono text-2xl font-black text-emerald-400 drop-shadow-[0_0_12px_rgba(16,185,129,0.8)] sm:text-3xl"
           >
             +{lastFeedback.pointsDelta}
           </div>
         )}
 
         {/* Round Window & Outcome Feedback Pill */}
-        <div className="mb-3 flex min-h-6 items-center justify-between gap-2 sm:mb-4 sm:min-h-7">
-          <span className="rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-0.5 font-mono text-[11px] text-slate-300 sm:py-1 sm:text-xs">
+        <div className="mb-3 flex min-h-6 flex-wrap items-center justify-between gap-2 sm:mb-4 sm:min-h-7">
+          <span className="sr-well sr-muted rounded-lg px-2.5 py-0.5 font-mono text-[11px] sm:py-1 sm:text-xs">
             Window: {(roundDurationMs / 1000).toFixed(2)}s
           </span>
 
-          {lastFeedback ? (
-            <span
-              className={`animate-pulse-ring rounded-full px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider sm:text-xs ${
-                lastFeedback.type === 'pass'
+          <div className="flex items-center gap-2">
+            {unlockedThemeName && (
+              <span className="animate-pulse-ring inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-400 ring-1 ring-amber-400/40">
+                <Sparkles className="h-3 w-3" />
+                {unlockedThemeName} Unlocked!
+              </span>
+            )}
+
+            {lastFeedback ? (
+              <span
+                className={`animate-pulse-ring rounded-full px-3 py-0.5 text-[11px] font-bold uppercase tracking-wider sm:text-xs ${
+                  lastFeedback.type === 'pass'
+                    ? lastFeedback.speedUp
+                      ? 'bg-cyan-500/20 text-cyan-400 ring-1 ring-cyan-400/40'
+                      : 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-400/40'
+                    : 'bg-rose-500/20 text-rose-400 ring-1 ring-rose-400/40'
+                }`}
+              >
+                {lastFeedback.type === 'pass'
                   ? lastFeedback.speedUp
-                    ? 'bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/40'
-                    : 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
-                  : 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-400/40'
-              }`}
-            >
-              {lastFeedback.type === 'pass'
-                ? lastFeedback.speedUp
-                  ? `Speed Up! ${speedMultiplier.toFixed(1)}x (+${lastFeedback.pointsDelta})`
-                  : `Pass +${lastFeedback.pointsDelta}`
-                : lastFeedback.type === 'timeout'
-                  ? 'Timeout! -1 Life'
-                  : 'Fail! -1 Life'}
-            </span>
-          ) : (
-            <span className="text-[11px] font-medium text-slate-500 sm:text-xs">
-              {selection.puzzle.name}
-            </span>
-          )}
+                    ? `Speed Up! ${speedMultiplier.toFixed(1)}x (+${lastFeedback.pointsDelta})`
+                    : `Pass +${lastFeedback.pointsDelta}`
+                  : lastFeedback.type === 'timeout'
+                    ? 'Timeout! -1 Life'
+                    : 'Fail! -1 Life'}
+              </span>
+            ) : (
+              <span className="sr-muted text-[11px] font-medium sm:text-xs">
+                {selection.puzzle.name}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* 0.4s 'Get Ready' Transition or Active Micro-Puzzle */}
         {isTransitioning ? (
-          <div className="animate-get-ready flex min-h-48 flex-col items-center justify-center rounded-2xl border border-cyan-500/25 bg-slate-950/75 px-4 py-6 text-center sm:min-h-56 sm:py-8">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.2em] text-cyan-300">
+          <div className="sr-well animate-get-ready flex min-h-48 flex-col items-center justify-center rounded-2xl px-4 py-6 text-center sm:min-h-56 sm:py-8">
+            <div className="sr-glass sr-accent inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold uppercase tracking-[0.2em]">
               <Zap className="h-3.5 w-3.5" />
               Get Ready
             </div>
-            <div className="mt-3 text-2xl font-black uppercase tracking-wider text-white sm:mt-4 sm:text-4xl">
+            <div className="sr-ink mt-3 text-2xl font-black uppercase tracking-wider sm:mt-4 sm:text-4xl">
               {selection.puzzle.banner}
             </div>
-            <div className="mt-1 text-xs font-medium text-slate-400">
+            <div className="sr-muted mt-1 text-xs font-medium">
               Next up: {selection.puzzle.name}
             </div>
           </div>

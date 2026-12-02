@@ -19,12 +19,12 @@ export function StroopColorTrap({ difficultyLevel, onSuccess, onFailure }: Puzzl
   return (
     <div className="flex flex-col items-center">
       {/* Rule Prompt */}
-      <div className="mb-3 inline-flex items-center rounded-full border border-slate-700/80 bg-slate-950/80 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-slate-200 sm:mb-4 sm:py-1.5 sm:text-sm">
+      <div className="sr-well sr-ink mb-3 inline-flex items-center rounded-full px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] sm:mb-4 sm:py-1.5 sm:text-sm">
         {round.prompt}
       </div>
 
       {/* Conflicting Color Word Stimulus */}
-      <div className="my-2 flex min-h-18 w-full items-center justify-center rounded-2xl border border-slate-800 bg-slate-950/80 px-4 py-3.5 sm:my-3 sm:min-h-24 sm:py-5">
+      <div className="sr-well my-2 flex min-h-18 w-full items-center justify-center rounded-2xl px-4 py-3.5 sm:my-3 sm:min-h-24 sm:py-5">
         <span
           className={`select-none text-3xl font-black uppercase tracking-widest sm:text-5xl ${round.inkColor.textClass}`}
         >

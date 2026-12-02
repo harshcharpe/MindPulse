@@ -12,15 +12,22 @@ export function App() {
     state,
     isRoundTimerPaused,
     setRoundTimerPaused,
+    setActiveCategory,
     startGame,
     passRound,
     failRound,
     returnToStart,
+    selectTheme,
   } = useGameManager();
 
   const [isMuted, setIsMuted] = useState(() => soundEngine.isMuted());
   const [isShaking, setIsShaking] = useState(false);
   const lastSoundNonceRef = useRef<number>(0);
+
+  // Sync active theme attribute to <html> so CSS theme variables apply globally.
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', state.activeTheme);
+  }, [state.activeTheme]);
 
   const handleToggleMute = () => {
     const nextMuted = soundEngine.toggleMuted();
@@ -81,15 +88,20 @@ export function App() {
 
   return (
     <div
+      data-theme={state.activeTheme}
       onPointerOver={handlePointerOver}
-      className={`relative flex min-h-svh w-full flex-col overflow-hidden bg-slate-950 text-slate-100 ${
+      className={`sr-shell relative flex min-h-svh w-full flex-col overflow-hidden transition-colors duration-300 ${
         isShaking ? 'animate-shake' : ''
       }`}
     >
-      {/* Ambient dark-mode radial accents */}
+      {/* Ambient theme-driven radial accents */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_20%_15%,rgba(6,182,212,0.12),transparent_42%),radial-gradient(circle_at_80%_85%,rgba(139,92,246,0.12),transparent_45%)]"
+        className="pointer-events-none fixed inset-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 20% 15%, var(--sr-ambient-1), transparent 44%), radial-gradient(circle at 80% 85%, var(--sr-ambient-2), transparent 46%)',
+        }}
       />
 
       {/* Full-viewport brief red flash overlay on failure / timeout */}
@@ -108,16 +120,16 @@ export function App() {
           onClick={handleToggleMute}
           aria-label={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
           title={isMuted ? 'Unmute sound' : 'Mute sound'}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-800 bg-slate-900/85 px-2.5 py-1 text-xs font-semibold text-slate-300 backdrop-blur-md transition-colors hover:border-cyan-400/50 hover:text-white active:scale-95 sm:px-3 sm:py-1.5"
+          className="sr-glass sr-muted inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors hover:border-[var(--sr-border-strong)] hover:text-[var(--sr-text)] active:scale-95 sm:px-3 sm:py-1.5"
         >
           {isMuted ? (
             <>
-              <VolumeX className="h-4 w-4 text-rose-400" />
+              <VolumeX className="h-4 w-4 text-rose-500" />
               <span className="hidden sm:inline">Muted</span>
             </>
           ) : (
             <>
-              <Volume2 className="h-4 w-4 text-cyan-300" />
+              <Volume2 className="sr-accent h-4 w-4" />
               <span className="hidden sm:inline">Sound On</span>
             </>
           )}
@@ -126,7 +138,14 @@ export function App() {
 
       <div className="relative z-10 flex flex-1 flex-col">
         {state.screen === 'START' && (
-          <StartScreen highScores={state.highScores} onStartGame={handleStartGame} />
+          <StartScreen
+            highScores={state.highScores}
+            activeTheme={state.activeTheme}
+            unlockedThemes={state.unlockedThemes}
+            bestStreakEver={state.bestStreakEver}
+            onSelectTheme={selectTheme}
+            onStartGame={handleStartGame}
+          />
         )}
 
         {state.screen === 'PLAYING' && (
@@ -134,6 +153,7 @@ export function App() {
             state={state}
             isRoundTimerPaused={isRoundTimerPaused}
             onTimerPauseChange={setRoundTimerPaused}
+            onCategoryChange={setActiveCategory}
             onPass={passRound}
             onFail={failRound}
           />

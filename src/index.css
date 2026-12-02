@@ -1,11 +1,162 @@
 @import "tailwindcss";
 
+:root,
+[data-theme="cyber-glass"] {
+  --sr-bg: #090d16;
+  --sr-surface: rgba(15, 23, 42, 0.58);
+  --sr-surface-strong: rgba(15, 23, 42, 0.85);
+  --sr-well: rgba(9, 13, 22, 0.72);
+  --sr-well-hover: rgba(15, 23, 42, 0.9);
+  --sr-border: rgba(148, 163, 184, 0.16);
+  --sr-border-strong: rgba(34, 211, 238, 0.42);
+  --sr-text: #f8fafc;
+  --sr-text-muted: #94a3b8;
+  --sr-accent: #22d3ee;
+  --sr-accent-2: #a78bfa;
+  --sr-primary-from: #22d3ee;
+  --sr-primary-to: #3b82f6;
+  --sr-primary-text: #090d16;
+  --sr-card-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), 0 0 36px rgba(34, 211, 238, 0.1);
+  --sr-ambient-1: rgba(34, 211, 238, 0.15);
+  --sr-ambient-2: rgba(139, 92, 246, 0.14);
+  --sr-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+[data-theme="terminal-matrix"] {
+  --sr-bg: #000000;
+  --sr-surface: rgba(2, 12, 5, 0.88);
+  --sr-surface-strong: rgba(2, 14, 6, 0.96);
+  --sr-well: rgba(0, 8, 2, 0.92);
+  --sr-well-hover: rgba(4, 28, 10, 0.95);
+  --sr-border: rgba(34, 197, 94, 0.48);
+  --sr-border-strong: rgba(74, 222, 128, 0.85);
+  --sr-text: #dcfce7;
+  --sr-text-muted: #4ade80;
+  --sr-accent: #4ade80;
+  --sr-accent-2: #22c55e;
+  --sr-primary-from: #22c55e;
+  --sr-primary-to: #16a34a;
+  --sr-primary-text: #020b04;
+  --sr-card-shadow: 0 0 30px rgba(34, 197, 94, 0.16), inset 0 0 18px rgba(34, 197, 94, 0.05);
+  --sr-ambient-1: rgba(34, 197, 94, 0.13);
+  --sr-ambient-2: rgba(16, 185, 129, 0.08);
+  --sr-font: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+}
+
+[data-theme="solar-paper"] {
+  --sr-bg: #f6f2e9;
+  --sr-surface: rgba(255, 253, 248, 0.88);
+  --sr-surface-strong: rgba(255, 253, 248, 0.97);
+  --sr-well: #ede6d6;
+  --sr-well-hover: #e5dcc8;
+  --sr-border: rgba(28, 25, 23, 0.22);
+  --sr-border-strong: rgba(28, 25, 23, 0.65);
+  --sr-text: #1c1917;
+  --sr-text-muted: #57534e;
+  --sr-accent: #0f766e;
+  --sr-accent-2: #b45309;
+  --sr-primary-from: #1c1917;
+  --sr-primary-to: #292524;
+  --sr-primary-text: #faf7f0;
+  --sr-card-shadow: 0 12px 32px rgba(28, 25, 23, 0.09), 0 1px 0 rgba(28, 25, 23, 0.06);
+  --sr-ambient-1: rgba(217, 119, 6, 0.09);
+  --sr-ambient-2: rgba(15, 118, 110, 0.08);
+  --sr-font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
 @layer base {
   html,
   body,
   #root {
     min-height: 100svh;
+    background-color: var(--sr-bg);
+    color: var(--sr-text);
+    font-family: var(--sr-font);
   }
+}
+
+.sr-shell {
+  background-color: var(--sr-bg);
+  color: var(--sr-text);
+  font-family: var(--sr-font);
+}
+
+.sr-glass {
+  background-color: var(--sr-surface);
+  border: 1px solid var(--sr-border);
+  box-shadow: var(--sr-card-shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.sr-glass-strong {
+  background-color: var(--sr-surface-strong);
+  border: 1px solid var(--sr-border);
+  box-shadow: var(--sr-card-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.sr-well {
+  background-color: var(--sr-well);
+  border: 1px solid var(--sr-border);
+}
+
+.sr-well-interactive {
+  background-color: var(--sr-well);
+  border: 1px solid var(--sr-border);
+}
+
+.sr-well-interactive:hover {
+  background-color: var(--sr-well-hover);
+  border-color: var(--sr-border-strong);
+}
+
+.sr-ink {
+  color: var(--sr-text);
+}
+
+.sr-muted {
+  color: var(--sr-text-muted);
+}
+
+.sr-accent {
+  color: var(--sr-accent);
+}
+
+.sr-accent-2 {
+  color: var(--sr-accent-2);
+}
+
+.sr-primary-btn {
+  background-image: linear-gradient(to right, var(--sr-primary-from), var(--sr-primary-to));
+  color: var(--sr-primary-text);
+}
+
+.sr-glow-cyan {
+  box-shadow: 0 0 24px rgba(34, 211, 238, 0.16);
+}
+
+.sr-glow-error {
+  border-color: rgba(244, 63, 94, 0.72) !important;
+  box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.4), 0 0 32px rgba(244, 63, 94, 0.28) !important;
+}
+
+/* Keep light-theme ink contrast crisp on Solar Paper */
+[data-theme="solar-paper"] .sr-icon-cyan {
+  color: #0e7490;
+}
+[data-theme="solar-paper"] .sr-icon-emerald {
+  color: #047857;
+}
+[data-theme="solar-paper"] .sr-icon-amber {
+  color: #b45309;
+}
+[data-theme="solar-paper"] .sr-icon-violet {
+  color: #6d28d9;
+}
+[data-theme="solar-paper"] .sr-icon-sky {
+  color: #0369a1;
 }
 
 @keyframes shake {
@@ -26,11 +177,11 @@
 @keyframes flash-green-border {
   0% {
     border-color: rgba(52, 211, 153, 0.95);
-    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.45), 0 0 36px rgba(16, 185, 129, 0.4);
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.45), 0 0 38px rgba(16, 185, 129, 0.42);
   }
   100% {
-    border-color: rgba(30, 41, 59, 0.9);
-    box-shadow: 0 25px 50px -12px rgba(8, 51, 68, 0.2);
+    border-color: var(--sr-border);
+    box-shadow: var(--sr-card-shadow);
   }
 }
 

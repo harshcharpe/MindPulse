@@ -20,10 +20,8 @@ export function RapidMathCompare({ difficultyLevel, onSuccess, onFailure }: Puzz
     <div className="flex flex-col items-center">
       {/* Rule Prompt */}
       <div
-        className={`mb-4 inline-flex items-center rounded-full border px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] sm:mb-5 sm:py-1.5 sm:text-sm ${
-          round.prompt === 'TAP LARGER'
-            ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
-            : 'border-violet-500/40 bg-violet-500/15 text-violet-200'
+        className={`sr-well mb-4 inline-flex items-center rounded-full px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] sm:mb-5 sm:py-1.5 sm:text-sm ${
+          round.prompt === 'TAP LARGER' ? 'sr-accent' : 'sr-accent-2'
         }`}
       >
         {round.prompt}
@@ -34,9 +32,9 @@ export function RapidMathCompare({ difficultyLevel, onSuccess, onFailure }: Puzz
         <button
           type="button"
           onClick={() => handlePick('LEFT')}
-          className="group flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-2xl border border-slate-700/90 bg-slate-950/85 px-2.5 py-5 shadow-lg transition-all hover:border-cyan-400/70 hover:bg-slate-900 active:scale-[0.98] sm:min-h-36 sm:px-4 sm:py-6"
+          className="sr-well-interactive group flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-2xl px-2.5 py-5 shadow-lg transition-all active:scale-[0.98] sm:min-h-36 sm:px-4 sm:py-6"
         >
-          <span className="font-mono text-xl font-black tracking-tight tabular-nums text-white transition-colors group-hover:text-cyan-300 sm:text-3xl">
+          <span className="sr-ink font-mono text-xl font-black tracking-tight tabular-nums transition-colors sm:text-3xl">
             {round.left.label}
           </span>
         </button>
@@ -44,9 +42,9 @@ export function RapidMathCompare({ difficultyLevel, onSuccess, onFailure }: Puzz
         <button
           type="button"
           onClick={() => handlePick('RIGHT')}
-          className="group flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-2xl border border-slate-700/90 bg-slate-950/85 px-2.5 py-5 shadow-lg transition-all hover:border-cyan-400/70 hover:bg-slate-900 active:scale-[0.98] sm:min-h-36 sm:px-4 sm:py-6"
+          className="sr-well-interactive group flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-2xl px-2.5 py-5 shadow-lg transition-all active:scale-[0.98] sm:min-h-36 sm:px-4 sm:py-6"
         >
-          <span className="font-mono text-xl font-black tracking-tight tabular-nums text-white transition-colors group-hover:text-cyan-300 sm:text-3xl">
+          <span className="sr-ink font-mono text-xl font-black tracking-tight tabular-nums transition-colors sm:text-3xl">
             {round.right.label}
           </span>
         </button>

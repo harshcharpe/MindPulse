@@ -58,9 +58,9 @@ function GeometricIcon({
             fill="currentColor"
           />
           {useAltShape ? (
-            <rect x="9" y="9" width="6" height="6" rx="1" fill="#020617" />
+            <rect x="9" y="9" width="6" height="6" rx="1" fill="var(--sr-bg)" />
           ) : (
-            <circle cx="12" cy="12" r="3.2" fill="#020617" />
+            <circle cx="12" cy="12" r="3.2" fill="var(--sr-bg)" />
           )}
         </svg>
       );
@@ -98,7 +98,7 @@ export function OddOneOutGrid({ difficultyLevel, onSuccess, onFailure }: PuzzleP
   return (
     <div className="flex flex-col items-center">
       {/* Rule Prompt */}
-      <div className="mb-3.5 inline-flex items-center rounded-full border border-slate-700/80 bg-slate-950/80 px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] text-slate-200 sm:mb-4 sm:py-1.5 sm:text-sm">
+      <div className="sr-well sr-ink mb-3.5 inline-flex items-center rounded-full px-4 py-1 text-xs font-extrabold uppercase tracking-[0.2em] sm:mb-4 sm:py-1.5 sm:text-sm">
         {round.prompt}
       </div>
 
@@ -110,7 +110,7 @@ export function OddOneOutGrid({ difficultyLevel, onSuccess, onFailure }: PuzzleP
             type="button"
             onClick={() => handleCellClick(cell)}
             aria-label={`Grid item ${cell.index + 1}`}
-            className="flex aspect-square cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-950/85 p-1.5 shadow-md transition-all hover:border-cyan-400/60 hover:bg-slate-900 active:scale-95 sm:rounded-2xl sm:p-2"
+            className="sr-well-interactive flex aspect-square cursor-pointer items-center justify-center rounded-xl p-1.5 shadow-md transition-all active:scale-95 sm:rounded-2xl sm:p-2"
           >
             <div
               className={`flex items-center justify-center ${round.colorClass}`}

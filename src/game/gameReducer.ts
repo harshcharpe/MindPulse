@@ -7,18 +7,49 @@ import {
   computeRoundDurationMs,
   computeSpeedMultiplier,
   computeStreakMultiplier,
+  createEmptyCategoryBreakdown,
 } from './constants';
-import type { GameManagerState, GameMode, HighScores, RoundOutcome } from './types';
+import { computeUnlockedThemes, type PersistedThemeState, type ThemeId } from './themes';
+import type {
+  CategoryBreakdown,
+  CognitiveCategory,
+  GameManagerState,
+  GameMode,
+  HighScores,
+  RoundOutcome,
+} from './types';
 
 export type GameAction =
   | { type: 'START_GAME'; mode: GameMode }
-  | { type: 'PASS_ROUND' }
-  | { type: 'FAIL_ROUND' }
-  | { type: 'TICK'; deltaMs: number; pauseRoundTimer?: boolean }
-  | { type: 'RETURN_TO_START' };
+  | { type: 'PASS_ROUND'; category?: CognitiveCategory }
+  | { type: 'FAIL_ROUND'; category?: CognitiveCategory }
+  | {
+      type: 'TICK';
+      deltaMs: number;
+      pauseRoundTimer?: boolean;
+      category?: CognitiveCategory;
+    }
+  | { type: 'RETURN_TO_START' }
+  | { type: 'SET_THEME'; themeId: ThemeId };
 
 function getInstructionForRound(roundNumber: number): string {
   return PLACEHOLDER_INSTRUCTIONS[(roundNumber - 1) % PLACEHOLDER_INSTRUCTIONS.length];
+}
+
+function recordCategoryOutcome(
+  stats: CategoryBreakdown,
+  category: CognitiveCategory | undefined,
+  passed: boolean
+): CategoryBreakdown {
+  if (!category) return stats;
+  const current = stats[category];
+  return {
+    ...stats,
+    [category]: {
+      cleared: current.cleared + (passed ? 1 : 0),
+      failed: current.failed + (passed ? 0 : 1),
+    },
+  };
 }
 
 function finalizeGameOver(
@@ -41,9 +72,14 @@ function finalizeGameOver(
   };
 }
 
-function applyMistake(state: GameManagerState, outcome: Extract<RoundOutcome, 'fail' | 'timeout'>): GameManagerState {
+function applyMistake(
+  state: GameManagerState,
+  outcome: Extract<RoundOutcome, 'fail' | 'timeout'>,
+  category?: CognitiveCategory
+): GameManagerState {
   const nextLives = Math.max(0, state.lives - 1);
   const nextFailed = state.failedRounds + 1;
+  const nextCategoryStats = recordCategoryOutcome(state.categoryStats, category, false);
   const feedbackNonce = (state.lastFeedback?.nonce ?? 0) + 1;
   const feedback = {
     type: outcome,
@@ -56,6 +92,7 @@ function applyMistake(state: GameManagerState, outcome: Extract<RoundOutcome, 'f
     return finalizeGameOver(state, {
       lives: 0,
       failedRounds: nextFailed,
+      categoryStats: nextCategoryStats,
       streak: 0,
       streakMultiplier: 1.0,
       roundTimeRemainingMs: 0,
@@ -69,6 +106,7 @@ function applyMistake(state: GameManagerState, outcome: Extract<RoundOutcome, 'f
     ...state,
     lives: nextLives,
     failedRounds: nextFailed,
+    categoryStats: nextCategoryStats,
     streak: 0,
     streakMultiplier: 1.0,
     roundNumber: nextRoundNumber,
@@ -78,7 +116,14 @@ function applyMistake(state: GameManagerState, outcome: Extract<RoundOutcome, 'f
   };
 }
 
-export function createInitialGameState(highScores: HighScores): GameManagerState {
+export function createInitialGameState(
+  highScores: HighScores,
+  themeState: PersistedThemeState = {
+    activeTheme: 'cyber-glass',
+    unlockedThemes: ['cyber-glass'],
+    bestStreak: 0,
+  }
+): GameManagerState {
   return {
     screen: 'START',
     mode: 'ENDLESS',
@@ -99,6 +144,10 @@ export function createInitialGameState(highScores: HighScores): GameManagerState
     lastFeedback: null,
     highScores,
     isNewHighScore: false,
+    activeTheme: themeState.activeTheme,
+    unlockedThemes: themeState.unlockedThemes,
+    bestStreakEver: themeState.bestStreak,
+    categoryStats: createEmptyCategoryBreakdown(),
   };
 }
 
@@ -107,7 +156,11 @@ export function gameReducer(state: GameManagerState, action: GameAction): GameMa
     case 'START_GAME': {
       const sprintTimeRemainingMs = action.mode === 'SPRINT' ? SPRINT_DURATION_MS : null;
       return {
-        ...createInitialGameState(state.highScores),
+        ...createInitialGameState(state.highScores, {
+          activeTheme: state.activeTheme,
+          unlockedThemes: state.unlockedThemes,
+          bestStreak: state.bestStreakEver,
+        }),
         screen: 'PLAYING',
         mode: action.mode,
         sprintTimeRemainingMs,
@@ -115,7 +168,19 @@ export function gameReducer(state: GameManagerState, action: GameAction): GameMa
     }
 
     case 'RETURN_TO_START': {
-      return createInitialGameState(state.highScores);
+      return createInitialGameState(state.highScores, {
+        activeTheme: state.activeTheme,
+        unlockedThemes: state.unlockedThemes,
+        bestStreak: state.bestStreakEver,
+      });
+    }
+
+    case 'SET_THEME': {
+      if (!state.unlockedThemes.includes(action.themeId)) return state;
+      return {
+        ...state,
+        activeTheme: action.themeId,
+      };
     }
 
     case 'PASS_ROUND': {
@@ -124,6 +189,12 @@ export function gameReducer(state: GameManagerState, action: GameAction): GameMa
       const nextCleared = state.clearedRounds + 1;
       const nextStreak = state.streak + 1;
       const nextLongestStreak = Math.max(state.longestStreak, nextStreak);
+      const nextBestStreakEver = Math.max(state.bestStreakEver, nextStreak);
+      const nextUnlockedThemes = computeUnlockedThemes(nextBestStreakEver, state.unlockedThemes);
+      const unlockedTheme = nextUnlockedThemes.find(
+        (id) => !state.unlockedThemes.includes(id)
+      );
+
       const nextStreakMultiplier = computeStreakMultiplier(nextStreak);
       const pointsDelta = Math.round(BASE_ROUND_POINTS * nextStreakMultiplier);
       const nextScore = state.score + pointsDelta;
@@ -138,8 +209,11 @@ export function gameReducer(state: GameManagerState, action: GameAction): GameMa
         score: nextScore,
         streak: nextStreak,
         longestStreak: nextLongestStreak,
+        bestStreakEver: nextBestStreakEver,
+        unlockedThemes: nextUnlockedThemes,
         streakMultiplier: nextStreakMultiplier,
         clearedRounds: nextCleared,
+        categoryStats: recordCategoryOutcome(state.categoryStats, action.category, true),
         roundNumber: nextRoundNumber,
         speedMultiplier: nextSpeed,
         roundDurationMs: nextRoundDuration,
@@ -150,13 +224,14 @@ export function gameReducer(state: GameManagerState, action: GameAction): GameMa
           nonce: feedbackNonce,
           speedUp,
           pointsDelta,
+          unlockedTheme,
         },
       };
     }
 
     case 'FAIL_ROUND': {
       if (state.screen !== 'PLAYING') return state;
-      return applyMistake(state, 'fail');
+      return applyMistake(state, 'fail', action.category);
     }
 
     case 'TICK': {
@@ -182,7 +257,8 @@ export function gameReducer(state: GameManagerState, action: GameAction): GameMa
             ...state,
             sprintTimeRemainingMs: nextSprintRemaining,
           },
-          'timeout'
+          'timeout',
+          action.category
         );
       }
 
