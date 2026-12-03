@@ -1,0 +1,391 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { CheckCircle2, RotateCcw, Route, Undo2, Zap } from 'lucide-react';
+import { createSeededRng } from '../../game/prng';
+import { soundEngine } from '../../game/soundEngine';
+import {
+  generateZipPathPuzzle,
+  isAdjacentCell,
+  type ZipGridSize,
+  type ZipPathPuzzle,
+} from './zipPathGenerator';
+
+interface ZipPathModeProps {
+  solvedCount?: number;
+  initialSize?: ZipGridSize;
+  seed?: string;
+  stageLabel?: string;
+  onFinishStandalone?: (xpEarned: number) => void;
+  onStageComplete?: () => void;
+  onExit?: () => void;
+}
+
+export function ZipPathMode({
+  solvedCount = 0,
+  initialSize = 5,
+  seed,
+  stageLabel,
+  onFinishStandalone,
+  onStageComplete,
+  onExit,
+}: ZipPathModeProps) {
+  const isStageMode = Boolean(onStageComplete);
+  const rng = useMemo(() => (seed ? createSeededRng(seed) : Math.random), [seed]);
+
+  const [gridSize, setGridSize] = useState<ZipGridSize>(initialSize);
+  const [puzzle, setPuzzle] = useState<ZipPathPuzzle>(() =>
+    generateZipPathPuzzle(initialSize, rng)
+  );
+  const [path, setPath] = useState<number[]>(() => [puzzle.startCell]);
+  const [isDragging, setIsDragging] = useState(false);
+  const [solved, setSolved] = useState(false);
+  const [hint, setHint] = useState<string | null>(null);
+  const awardedRef = useRef(false);
+
+  const visitedCheckpointMax = useMemo(() => {
+    let maxCp = 0;
+    for (const cell of path) {
+      const cp = puzzle.checkpoints[cell];
+      if (cp && cp > maxCp) maxCp = cp;
+    }
+    return maxCp;
+  }, [path, puzzle.checkpoints]);
+
+  const nextExpectedCheckpoint = Math.min(
+    puzzle.checkpointCount,
+    visitedCheckpointMax + 1
+  );
+
+  // Detect puzzle completion
+  useEffect(() => {
+    if (solved || awardedRef.current) return;
+    if (
+      path.length === puzzle.totalCells &&
+      visitedCheckpointMax === puzzle.checkpointCount
+    ) {
+      awardedRef.current = true;
+      setSolved(true);
+      setIsDragging(false);
+      soundEngine.playSuccessChime(4);
+      if (isStageMode) {
+        onStageComplete?.();
+      } else {
+        const xp = gridSize === 4 ? 45 : gridSize === 5 ? 65 : 90;
+        onFinishStandalone?.(xp);
+      }
+    }
+  }, [
+    solved,
+    path.length,
+    puzzle.totalCells,
+    visitedCheckpointMax,
+    puzzle.checkpointCount,
+    isStageMode,
+    gridSize,
+    onStageComplete,
+    onFinishStandalone,
+  ]);
+
+  const stepOntoCell = useCallback(
+    (targetCell: number, allowJumpBack: boolean) => {
+      if (solved) return;
+
+      setPath((prev) => {
+        const existingIdx = prev.indexOf(targetCell);
+        if (existingIdx !== -1) {
+          // Dragging back onto the immediately preceding cell undoes 1 step.
+          if (prev.length >= 2 && existingIdx === prev.length - 2) {
+            setHint(null);
+            return prev.slice(0, -1);
+          }
+          if (allowJumpBack && existingIdx < prev.length - 1) {
+            setHint(null);
+            return prev.slice(0, existingIdx + 1);
+          }
+          return prev;
+        }
+
+        const head = prev[prev.length - 1];
+        if (!isAdjacentCell(head, targetCell, puzzle.size)) {
+          return prev;
+        }
+
+        // Compute highest checkpoint visited so far in prev.
+        let currentMaxCp = 0;
+        for (const c of prev) {
+          const cp = puzzle.checkpoints[c];
+          if (cp && cp > currentMaxCp) currentMaxCp = cp;
+        }
+        const targetCp = puzzle.checkpoints[targetCell];
+        if (targetCp !== undefined && targetCp !== currentMaxCp + 1) {
+          setHint(`Connect checkpoint ${currentMaxCp + 1} before ${targetCp}`);
+          soundEngine.playFailureBuzzer();
+          return prev;
+        }
+
+        const nextPath = [...prev, targetCell];
+        if (
+          targetCp === puzzle.checkpointCount &&
+          nextPath.length < puzzle.totalCells
+        ) {
+          setHint(`Visit all ${puzzle.totalCells} cells to finish!`);
+        } else {
+          setHint(null);
+        }
+        return nextPath;
+      });
+    },
+    [solved, puzzle]
+  );
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!isDragging || solved) return;
+    const el = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+    const cellAttr = el?.closest<HTMLElement>('[data-zip-cell]')?.dataset.zipCell;
+    if (cellAttr === undefined) return;
+    const cellIndex = Number(cellAttr);
+    if (!Number.isNaN(cellIndex)) {
+      stepOntoCell(cellIndex, false);
+    }
+  };
+
+  useEffect(() => {
+    const stopDrag = () => setIsDragging(false);
+    window.addEventListener('pointerup', stopDrag);
+    window.addEventListener('pointercancel', stopDrag);
+    return () => {
+      window.removeEventListener('pointerup', stopDrag);
+      window.removeEventListener('pointercancel', stopDrag);
+    };
+  }, []);
+
+  const loadNewPuzzle = (size: ZipGridSize) => {
+    const next = generateZipPathPuzzle(size, Math.random);
+    awardedRef.current = false;
+    setGridSize(size);
+    setPuzzle(next);
+    setPath([next.startCell]);
+    setSolved(false);
+    setHint(null);
+  };
+
+  const handleResetPath = () => {
+    if (solved) return;
+    setPath([puzzle.startCell]);
+    setHint(null);
+  };
+
+  const handleUndo = () => {
+    if (solved || path.length <= 1) return;
+    setPath((prev) => prev.slice(0, -1));
+    setHint(null);
+  };
+
+  // Compute SVG polyline coordinates in normalized 0..size*100 viewBox
+  const polylinePoints = path
+    .map((cell) => {
+      const r = Math.floor(cell / puzzle.size);
+      const c = cell % puzzle.size;
+      return `${c * 100 + 50},${r * 100 + 50}`;
+    })
+    .join(' ');
+
+  const xpReward = gridSize === 4 ? 45 : gridSize === 5 ? 65 : 90;
+
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center px-3 py-2 sm:px-6 sm:py-4">
+      <div className="w-full max-w-md">
+        {/* Header Bar */}
+        <div className="sr-glass mb-3 flex items-center justify-between rounded-2xl px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <Route className="sr-accent h-4 w-4" />
+            <span className="sr-ink text-xs font-bold uppercase tracking-wider sm:text-sm">
+              {stageLabel ?? 'Zip Path'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {!isStageMode && (
+              <div className="flex items-center gap-1">
+                {([4, 5, 6] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => loadNewPuzzle(sz)}
+                    className={`cursor-pointer rounded-lg px-2 py-0.5 font-mono text-xs font-bold transition-colors ${
+                      gridSize === sz
+                        ? 'sr-primary-btn'
+                        : 'sr-well sr-muted hover:text-[var(--sr-text)]'
+                    }`}
+                  >
+                    {sz}×{sz}
+                  </button>
+                ))}
+              </div>
+            )}
+            <span className="sr-muted font-mono text-xs tabular-nums">
+              {path.length}/{puzzle.totalCells}
+            </span>
+          </div>
+        </div>
+
+        {/* Main Puzzle Card */}
+        <div className={`sr-glass rounded-3xl p-4 sm:p-5 ${solved ? 'animate-flash-green' : ''}`}>
+          <div className="mb-3 flex items-center justify-between gap-2 text-xs">
+            <span className="sr-muted">
+              Connect <strong className="sr-ink">1 → {puzzle.checkpointCount}</strong> &amp; visit every cell
+            </span>
+            <span className="sr-accent font-mono font-bold">
+              {solved ? 'Complete!' : `Next: #${nextExpectedCheckpoint}`}
+            </span>
+          </div>
+
+          {/* Interactive Grid with SVG Path Overlay */}
+          <div
+            onPointerMove={handlePointerMove}
+            className="sr-well relative mx-auto aspect-square w-full max-w-[300px] touch-none select-none rounded-2xl p-2 sm:max-w-[330px]"
+          >
+            {/* Continuous SVG Path */}
+            <svg
+              viewBox={`0 0 ${puzzle.size * 100} ${puzzle.size * 100}`}
+              className="pointer-events-none absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
+              aria-hidden="true"
+            >
+              {path.length > 1 && (
+                <polyline
+                  points={polylinePoints}
+                  fill="none"
+                  stroke={solved ? '#34d399' : 'var(--sr-accent)'}
+                  strokeWidth="26"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeOpacity="0.45"
+                />
+              )}
+            </svg>
+
+            <div
+              className="relative z-10 grid h-full w-full gap-1.5"
+              style={{
+                gridTemplateColumns: `repeat(${puzzle.size}, minmax(0, 1fr))`,
+              }}
+            >
+              {Array.from({ length: puzzle.totalCells }, (_, cell) => {
+                const pathIdx = path.indexOf(cell);
+                const inPath = pathIdx !== -1;
+                const isHead = pathIdx === path.length - 1;
+                const checkpoint = puzzle.checkpoints[cell];
+
+                return (
+                  <button
+                    key={cell}
+                    type="button"
+                    data-zip-cell={cell}
+                    onPointerDown={() => {
+                      setIsDragging(true);
+                      stepOntoCell(cell, true);
+                    }}
+                    aria-label={
+                      checkpoint ? `Checkpoint ${checkpoint}` : `Grid cell ${cell + 1}`
+                    }
+                    className={`flex cursor-pointer items-center justify-center rounded-xl border text-sm font-black transition-all ${
+                      isHead
+                        ? 'border-cyan-300 bg-cyan-400/25 shadow-[0_0_14px_rgba(34,211,238,0.45)]'
+                        : inPath
+                          ? 'border-cyan-400/50 bg-cyan-500/15'
+                          : 'border-[var(--sr-border)] bg-black/15 hover:border-[var(--sr-border-strong)]'
+                    }`}
+                  >
+                    {checkpoint !== undefined ? (
+                      <span
+                        className={`flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs font-black sm:h-8 sm:w-8 sm:text-sm ${
+                          inPath
+                            ? 'bg-emerald-400 text-slate-950 shadow-sm'
+                            : 'sr-primary-btn'
+                        }`}
+                      >
+                        {checkpoint}
+                      </span>
+                    ) : inPath ? (
+                      <span className="h-2.5 w-2.5 rounded-full bg-cyan-300" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Feedback / Solved Banner */}
+          <div className="mt-3 flex min-h-7 items-center justify-center text-center text-xs">
+            {solved ? (
+              <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                <CheckCircle2 className="h-4 w-4" />
+                Grid Solved! +{xpReward} Brain XP (Total solved: {solvedCount + 1})
+              </span>
+            ) : hint ? (
+              <span className="font-semibold text-amber-400">{hint}</span>
+            ) : (
+              <span className="sr-muted">Drag or tap adjacent cells from the glowing head</span>
+            )}
+          </div>
+
+          {/* Controls */}
+          <div className="mt-3 flex items-center justify-between gap-2">
+            {!solved ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={path.length <= 1}
+                  className="sr-well-interactive sr-ink flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                  Undo
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetPath}
+                  disabled={path.length <= 1}
+                  className="sr-well-interactive sr-ink flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset
+                </button>
+                {!isStageMode && (
+                  <button
+                    type="button"
+                    onClick={() => loadNewPuzzle(gridSize)}
+                    className="sr-well-interactive sr-accent flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold"
+                  >
+                    <Zap className="h-3.5 w-3.5" />
+                    New Grid
+                  </button>
+                )}
+              </>
+            ) : (
+              !isStageMode && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => loadNewPuzzle(gridSize)}
+                    className="sr-primary-btn flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-bold"
+                  >
+                    Next Puzzle
+                  </button>
+                  {onExit && (
+                    <button
+                      type="button"
+                      onClick={onExit}
+                      className="sr-well-interactive sr-ink flex-1 cursor-pointer rounded-xl py-2.5 text-sm font-semibold"
+                    >
+                      Back to Hub
+                    </button>
+                  )}
+                </>
+              )
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
