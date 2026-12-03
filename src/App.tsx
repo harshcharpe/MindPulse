@@ -1,11 +1,30 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { GameOverScreen } from './components/GameOverScreen';
 import { GameplayScreen } from './components/GameplayScreen';
-import { StartScreen } from './components/StartScreen';
+import { StartScreen, type HubLaunchTarget } from './components/StartScreen';
+import { TopNavBar } from './components/TopNavBar';
+import { DailyGauntletMode } from './components/modes/DailyGauntletMode';
+import { MatiksDuelMode } from './components/modes/MatiksDuelMode';
+import { MiniSudokuMode } from './components/modes/MiniSudokuMode';
+import { ZipPathMode } from './components/modes/ZipPathMode';
+import {
+  awardHubXp,
+  loadHubProgress,
+  saveHubProgress,
+  type HubProgressState,
+} from './game/hubStorage';
+import { getTodayDateKey } from './game/prng';
 import { soundEngine } from './game/soundEngine';
-import type { GameMode } from './game/types';
 import { useGameManager } from './game/useGameManager';
+
+type ActiveHubView =
+  | 'HUB'
+  | 'REFLEX'
+  | 'MATIKS'
+  | 'ZIP'
+  | 'SUDOKU'
+  | 'DAILY_MIX'
+  | 'DAILY_CHALLENGE';
 
 export function App() {
   const {
@@ -20,30 +39,66 @@ export function App() {
     selectTheme,
   } = useGameManager();
 
+  const [hubView, setHubView] = useState<ActiveHubView>('HUB');
+  const [hubProgress, setHubProgress] = useState<HubProgressState>(() => loadHubProgress());
   const [isMuted, setIsMuted] = useState(() => soundEngine.isMuted());
   const [isShaking, setIsShaking] = useState(false);
-  const lastSoundNonceRef = useRef<number>(0);
 
-  // Sync active theme attribute to <html> so CSS theme variables apply globally.
+  const lastSoundNonceRef = useRef<number>(0);
+  const reflexXpAwardedForScreenRef = useRef(false);
+
+  // Persist Hub progress (Brain XP, Daily Streak, Daily Badge, Mode bests)
+  useEffect(() => {
+    saveHubProgress(hubProgress);
+  }, [hubProgress]);
+
+  // Sync active theme attribute to <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.activeTheme);
   }, [state.activeTheme]);
+
+  // Award Brain XP & daily activity when a Reflex Rush run reaches GAME_OVER
+  useEffect(() => {
+    if (hubView !== 'REFLEX') return;
+    if (state.screen === 'GAME_OVER' && !reflexXpAwardedForScreenRef.current) {
+      reflexXpAwardedForScreenRef.current = true;
+      const earned = Math.max(10, Math.round(state.score / 10));
+      const timerId = window.setTimeout(() => {
+        setHubProgress((prev) =>
+          awardHubXp(prev, earned, { markDailyActivity: true })
+        );
+      }, 0);
+      return () => window.clearTimeout(timerId);
+    }
+    if (state.screen === 'PLAYING') {
+      reflexXpAwardedForScreenRef.current = false;
+    }
+    return undefined;
+  }, [hubView, state.screen, state.score]);
 
   const handleToggleMute = () => {
     const nextMuted = soundEngine.toggleMuted();
     setIsMuted(nextMuted);
   };
 
-  const handleStartGame = (mode: GameMode) => {
+  const handleBackToHub = useCallback(() => {
     lastSoundNonceRef.current = 0;
     setIsShaking(false);
-    startGame(mode);
-  };
-
-  const handleReturnToStart = () => {
-    lastSoundNonceRef.current = 0;
-    setIsShaking(false);
+    setHubView('HUB');
     returnToStart();
+  }, [returnToStart]);
+
+  const handleLaunch = (target: HubLaunchTarget) => {
+    lastSoundNonceRef.current = 0;
+    setIsShaking(false);
+    reflexXpAwardedForScreenRef.current = false;
+
+    if (target.type === 'REFLEX') {
+      setHubView('REFLEX');
+      startGame(target.mode);
+      return;
+    }
+    setHubView(target.type);
   };
 
   // Global crisp hover pop across all enabled interactive buttons.
@@ -59,8 +114,9 @@ export function App() {
     }
   };
 
-  // Sensory feedback (sound + screen shake) triggered once per resolved round outcome.
+  // Sensory feedback (sound + screen shake) triggered once per resolved Reflex Rush outcome.
   useEffect(() => {
+    if (hubView !== 'REFLEX') return;
     const feedback = state.lastFeedback;
     if (!feedback) {
       lastSoundNonceRef.current = 0;
@@ -81,16 +137,17 @@ export function App() {
       window.clearTimeout(startTimer);
       window.clearTimeout(stopTimer);
     };
-  }, [state.lastFeedback, state.streak]);
+  }, [hubView, state.lastFeedback, state.streak]);
 
   const isErrorFeedback =
-    state.lastFeedback?.type === 'fail' || state.lastFeedback?.type === 'timeout';
+    hubView === 'REFLEX' &&
+    (state.lastFeedback?.type === 'fail' || state.lastFeedback?.type === 'timeout');
 
   return (
     <div
       data-theme={state.activeTheme}
       onPointerOver={handlePointerOver}
-      className={`sr-shell relative flex min-h-svh w-full flex-col overflow-hidden transition-colors duration-300 ${
+      className={`sr-shell relative flex min-h-svh w-full flex-col overflow-x-hidden transition-colors duration-300 ${
         isShaking ? 'animate-shake' : ''
       }`}
     >
@@ -104,7 +161,7 @@ export function App() {
         }}
       />
 
-      {/* Full-viewport brief red flash overlay on failure / timeout */}
+      {/* Full-viewport brief red flash overlay on Reflex failure / timeout */}
       {isErrorFeedback && state.lastFeedback && (
         <div
           key={`red-flash-${state.lastFeedback.nonce}`}
@@ -113,42 +170,29 @@ export function App() {
         />
       )}
 
-      {/* Top Corner Mute / Unmute Toggle */}
-      <div className="relative z-30 flex w-full justify-end px-3 pt-2 sm:px-6 sm:pt-3">
-        <button
-          type="button"
-          onClick={handleToggleMute}
-          aria-label={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
-          title={isMuted ? 'Unmute sound' : 'Mute sound'}
-          className="sr-glass sr-muted inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors hover:border-[var(--sr-border-strong)] hover:text-[var(--sr-text)] active:scale-95 sm:px-3 sm:py-1.5"
-        >
-          {isMuted ? (
-            <>
-              <VolumeX className="h-4 w-4 text-rose-500" />
-              <span className="hidden sm:inline">Muted</span>
-            </>
-          ) : (
-            <>
-              <Volume2 className="sr-accent h-4 w-4" />
-              <span className="hidden sm:inline">Sound On</span>
-            </>
-          )}
-        </button>
-      </div>
+      {/* Unified Top Navigation Bar */}
+      <TopNavBar
+        hubProgress={hubProgress}
+        showBackToHub={hubView !== 'HUB'}
+        isMuted={isMuted}
+        onBackToHub={handleBackToHub}
+        onToggleMute={handleToggleMute}
+      />
 
       <div className="relative z-10 flex flex-1 flex-col">
-        {state.screen === 'START' && (
+        {hubView === 'HUB' && (
           <StartScreen
             highScores={state.highScores}
+            hubProgress={hubProgress}
             activeTheme={state.activeTheme}
             unlockedThemes={state.unlockedThemes}
             bestStreakEver={state.bestStreakEver}
             onSelectTheme={selectTheme}
-            onStartGame={handleStartGame}
+            onLaunch={handleLaunch}
           />
         )}
 
-        {state.screen === 'PLAYING' && (
+        {hubView === 'REFLEX' && state.screen === 'PLAYING' && (
           <GameplayScreen
             state={state}
             isRoundTimerPaused={isRoundTimerPaused}
@@ -159,11 +203,80 @@ export function App() {
           />
         )}
 
-        {state.screen === 'GAME_OVER' && (
+        {hubView === 'REFLEX' && state.screen === 'GAME_OVER' && (
           <GameOverScreen
             state={state}
-            onPlayAgain={() => handleStartGame(state.mode)}
-            onReturnToStart={handleReturnToStart}
+            onPlayAgain={() => {
+              lastSoundNonceRef.current = 0;
+              setIsShaking(false);
+              reflexXpAwardedForScreenRef.current = false;
+              startGame(state.mode);
+            }}
+            onReturnToStart={handleBackToHub}
+          />
+        )}
+
+        {hubView === 'MATIKS' && (
+          <MatiksDuelMode
+            bestScore={hubProgress.bestMatiksScore}
+            onFinishStandalone={({ score, xpEarned }) => {
+              setHubProgress((prev) =>
+                awardHubXp(prev, xpEarned, {
+                  markDailyActivity: true,
+                  matiksScore: score,
+                })
+              );
+            }}
+            onExit={handleBackToHub}
+          />
+        )}
+
+        {hubView === 'ZIP' && (
+          <ZipPathMode
+            solvedCount={hubProgress.zipSolvedCount}
+            onFinishStandalone={(xpEarned) => {
+              setHubProgress((prev) =>
+                awardHubXp(prev, xpEarned, {
+                  markDailyActivity: true,
+                  incrementZip: true,
+                })
+              );
+            }}
+            onExit={handleBackToHub}
+          />
+        )}
+
+        {hubView === 'SUDOKU' && (
+          <MiniSudokuMode
+            solvedCount={hubProgress.sudokuSolvedCount}
+            onFinishStandalone={(xpEarned) => {
+              setHubProgress((prev) =>
+                awardHubXp(prev, xpEarned, {
+                  markDailyActivity: true,
+                  incrementSudoku: true,
+                })
+              );
+            }}
+            onExit={handleBackToHub}
+          />
+        )}
+
+        {(hubView === 'DAILY_MIX' || hubView === 'DAILY_CHALLENGE') && (
+          <DailyGauntletMode
+            kind={hubView}
+            alreadyEarnedBadgeToday={
+              hubProgress.dailyChallengeCompletedDate === getTodayDateKey()
+            }
+            onComplete={({ xpEarned, isDailyChallenge }) => {
+              setHubProgress((prev) =>
+                awardHubXp(prev, xpEarned, {
+                  markDailyActivity: true,
+                  completeDailyChallenge: isDailyChallenge,
+                  incrementDailyMix: !isDailyChallenge,
+                })
+              );
+            }}
+            onExit={handleBackToHub}
           />
         )}
       </div>

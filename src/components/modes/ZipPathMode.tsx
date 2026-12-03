@@ -37,7 +37,6 @@ export function ZipPathMode({
   );
   const [path, setPath] = useState<number[]>(() => [puzzle.startCell]);
   const [isDragging, setIsDragging] = useState(false);
-  const [solved, setSolved] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const awardedRef = useRef(false);
 
@@ -50,40 +49,27 @@ export function ZipPathMode({
     return maxCp;
   }, [path, puzzle.checkpoints]);
 
+  const solved =
+    path.length === puzzle.totalCells &&
+    visitedCheckpointMax === puzzle.checkpointCount;
+
   const nextExpectedCheckpoint = Math.min(
     puzzle.checkpointCount,
     visitedCheckpointMax + 1
   );
 
-  // Detect puzzle completion
+  // Trigger completion side-effects once when path covers all cells in order
   useEffect(() => {
-    if (solved || awardedRef.current) return;
-    if (
-      path.length === puzzle.totalCells &&
-      visitedCheckpointMax === puzzle.checkpointCount
-    ) {
-      awardedRef.current = true;
-      setSolved(true);
-      setIsDragging(false);
-      soundEngine.playSuccessChime(4);
-      if (isStageMode) {
-        onStageComplete?.();
-      } else {
-        const xp = gridSize === 4 ? 45 : gridSize === 5 ? 65 : 90;
-        onFinishStandalone?.(xp);
-      }
+    if (!solved || awardedRef.current) return;
+    awardedRef.current = true;
+    soundEngine.playSuccessChime(4);
+    if (isStageMode) {
+      onStageComplete?.();
+    } else {
+      const xp = gridSize === 4 ? 45 : gridSize === 5 ? 65 : 90;
+      onFinishStandalone?.(xp);
     }
-  }, [
-    solved,
-    path.length,
-    puzzle.totalCells,
-    visitedCheckpointMax,
-    puzzle.checkpointCount,
-    isStageMode,
-    gridSize,
-    onStageComplete,
-    onFinishStandalone,
-  ]);
+  }, [solved, isStageMode, gridSize, onStageComplete, onFinishStandalone]);
 
   const stepOntoCell = useCallback(
     (targetCell: number, allowJumpBack: boolean) => {
@@ -164,7 +150,6 @@ export function ZipPathMode({
     setGridSize(size);
     setPuzzle(next);
     setPath([next.startCell]);
-    setSolved(false);
     setHint(null);
   };
 

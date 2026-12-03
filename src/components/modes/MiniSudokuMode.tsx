@@ -43,7 +43,6 @@ export function MiniSudokuMode({
     return firstEmpty === -1 ? null : firstEmpty;
   });
   const [notesMode, setNotesMode] = useState(false);
-  const [solved, setSolved] = useState(false);
   const awardedRef = useRef(false);
 
   const conflicts = useMemo(
@@ -51,21 +50,23 @@ export function MiniSudokuMode({
     [board, puzzle.size]
   );
 
-  // Check win condition whenever board changes
+  const solved = useMemo(
+    () => isSudokuSolved(board, puzzle.size),
+    [board, puzzle.size]
+  );
+
+  // Trigger completion side-effects once when board is validly solved
   useEffect(() => {
-    if (solved || awardedRef.current) return;
-    if (isSudokuSolved(board, puzzle.size)) {
-      awardedRef.current = true;
-      setSolved(true);
-      soundEngine.playSuccessChime(5);
-      if (isStageMode) {
-        onStageComplete?.();
-      } else {
-        const xp = puzzle.size === 4 ? 55 : 95;
-        onFinishStandalone?.(xp);
-      }
+    if (!solved || awardedRef.current) return;
+    awardedRef.current = true;
+    soundEngine.playSuccessChime(5);
+    if (isStageMode) {
+      onStageComplete?.();
+    } else {
+      const xp = puzzle.size === 4 ? 55 : 95;
+      onFinishStandalone?.(xp);
     }
-  }, [solved, board, puzzle.size, isStageMode, onStageComplete, onFinishStandalone]);
+  }, [solved, puzzle.size, isStageMode, onStageComplete, onFinishStandalone]);
 
   const applyDigit = useCallback(
     (digit: number) => {
@@ -153,7 +154,6 @@ export function MiniSudokuMode({
     setNotes({});
     const firstEmpty = next.givens.findIndex((v) => v === 0);
     setSelectedCell(firstEmpty === -1 ? null : firstEmpty);
-    setSolved(false);
   };
 
   const selectedRow = selectedCell !== null ? Math.floor(selectedCell / puzzle.size) : -1;
