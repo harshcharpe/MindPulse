@@ -182,6 +182,29 @@ class SoundEngine {
     osc.start(t);
     osc.stop(t + 0.035);
   }
+
+  /** Subtle muted blip when an AI opponent solves a problem in Ranked Bot Duel. */
+  playBotSolvePing(): void {
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(340, t);
+    osc.frequency.exponentialRampToValueAtTime(420, t + 0.04);
+
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.03, t + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.06);
+  }
 }
 
 export const soundEngine = new SoundEngine();

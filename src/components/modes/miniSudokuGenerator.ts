@@ -38,6 +38,25 @@ export function getBoxDimensions(size: SudokuSize): { boxRows: number; boxCols: 
   return size === 4 ? { boxRows: 2, boxCols: 2 } : { boxRows: 2, boxCols: 3 };
 }
 
+export interface SudokuParThresholds {
+  threeStarsSec: number;
+  twoStarsSec: number;
+}
+
+export function getSudokuParThresholds(size: SudokuSize): SudokuParThresholds {
+  return size === 4
+    ? { threeStarsSec: 25, twoStarsSec: 45 }
+    : { threeStarsSec: 75, twoStarsSec: 120 };
+}
+
+export function computeSudokuStars(elapsedMs: number, size: SudokuSize): 1 | 2 | 3 {
+  const sec = elapsedMs / 1000;
+  const par = getSudokuParThresholds(size);
+  if (sec <= par.threeStarsSec) return 3;
+  if (sec <= par.twoStarsSec) return 2;
+  return 1;
+}
+
 export function findSudokuConflicts(board: readonly number[], size: SudokuSize): Set<number> {
   const conflicts = new Set<number>();
   const { boxRows, boxCols } = getBoxDimensions(size);

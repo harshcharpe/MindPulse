@@ -73,6 +73,10 @@
     color: var(--sr-text);
     font-family: var(--sr-font);
   }
+
+  button {
+    touch-action: manipulation;
+  }
 }
 
 .sr-shell {

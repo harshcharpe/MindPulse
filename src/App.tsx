@@ -3,7 +3,9 @@ import { GameOverScreen } from './components/GameOverScreen';
 import { GameplayScreen } from './components/GameplayScreen';
 import { StartScreen, type HubLaunchTarget } from './components/StartScreen';
 import { TopNavBar } from './components/TopNavBar';
+import { CompetitiveArena } from './components/competitive/CompetitiveArena';
 import { DailyGauntletMode } from './components/modes/DailyGauntletMode';
+import { BrainQuizMode } from './components/modes/BrainQuizMode';
 import { MatiksDuelMode } from './components/modes/MatiksDuelMode';
 import { MiniSudokuMode } from './components/modes/MiniSudokuMode';
 import { ZipPathMode } from './components/modes/ZipPathMode';
@@ -15,6 +17,7 @@ import {
 } from './game/hubStorage';
 import { getTodayDateKey } from './game/prng';
 import { soundEngine } from './game/soundEngine';
+import { useEloRating } from './game/useEloRating';
 import { useGameManager } from './game/useGameManager';
 
 type ActiveHubView =
@@ -23,8 +26,10 @@ type ActiveHubView =
   | 'MATIKS'
   | 'ZIP'
   | 'SUDOKU'
+  | 'QUIZ'
   | 'DAILY_MIX'
-  | 'DAILY_CHALLENGE';
+  | 'DAILY_CHALLENGE'
+  | 'COMPETITIVE';
 
 export function App() {
   const {
@@ -41,6 +46,7 @@ export function App() {
 
   const [hubView, setHubView] = useState<ActiveHubView>('HUB');
   const [hubProgress, setHubProgress] = useState<HubProgressState>(() => loadHubProgress());
+  const { eloState, recordMatchResult } = useEloRating();
   const [isMuted, setIsMuted] = useState(() => soundEngine.isMuted());
   const [isShaking, setIsShaking] = useState(false);
 
@@ -184,6 +190,7 @@ export function App() {
           <StartScreen
             highScores={state.highScores}
             hubProgress={hubProgress}
+            eloState={eloState}
             activeTheme={state.activeTheme}
             unlockedThemes={state.unlockedThemes}
             bestStreakEver={state.bestStreakEver}
@@ -261,6 +268,21 @@ export function App() {
           />
         )}
 
+        {hubView === 'QUIZ' && (
+          <BrainQuizMode
+            bestScore={hubProgress.bestQuizScore}
+            onFinishStandalone={({ score, xpEarned }) => {
+              setHubProgress((prev) =>
+                awardHubXp(prev, xpEarned, {
+                  markDailyActivity: true,
+                  quizScore: score,
+                })
+              );
+            }}
+            onExit={handleBackToHub}
+          />
+        )}
+
         {(hubView === 'DAILY_MIX' || hubView === 'DAILY_CHALLENGE') && (
           <DailyGauntletMode
             kind={hubView}
@@ -277,6 +299,19 @@ export function App() {
               );
             }}
             onExit={handleBackToHub}
+          />
+        )}
+
+        {hubView === 'COMPETITIVE' && (
+          <CompetitiveArena
+            eloState={eloState}
+            onRecordMatch={recordMatchResult}
+            onAwardXp={(xpEarned) => {
+              setHubProgress((prev) =>
+                awardHubXp(prev, xpEarned, { markDailyActivity: true })
+              );
+            }}
+            onExitToHub={handleBackToHub}
           />
         )}
       </div>

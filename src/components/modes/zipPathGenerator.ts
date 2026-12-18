@@ -9,6 +9,20 @@ export interface ZipPathPuzzle {
   checkpoints: Record<number, number>;
   checkpointCount: number;
   startCell: number;
+  /** Canonical orthogonal edge keys ("minCell-maxCell") representing wall barriers between cells. */
+  wallEdges: string[];
+}
+
+export function makeEdgeKey(a: number, b: number): string {
+  return a < b ? `${a}-${b}` : `${b}-${a}`;
+}
+
+export function hasWallBetween(
+  wallEdges: readonly string[],
+  a: number,
+  b: number
+): boolean {
+  return wallEdges.includes(makeEdgeKey(a, b));
 }
 
 function getNeighbors(cell: number, size: number): number[] {
@@ -141,6 +155,33 @@ export function generateZipPathPuzzle(
   }
   checkpoints[solutionPath[totalCells - 1]] = checkpointCount;
 
+  // Build optional wall barriers only on edges NOT used by solutionPath so solvability is guaranteed.
+  const solutionEdges = new Set<string>();
+  for (let i = 1; i < solutionPath.length; i++) {
+    solutionEdges.add(makeEdgeKey(solutionPath[i - 1], solutionPath[i]));
+  }
+
+  const nonSolutionEdges: string[] = [];
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const cell = r * size + c;
+      if (c + 1 < size) {
+        const rightEdge = makeEdgeKey(cell, cell + 1);
+        if (!solutionEdges.has(rightEdge)) nonSolutionEdges.push(rightEdge);
+      }
+      if (r + 1 < size) {
+        const downEdge = makeEdgeKey(cell, cell + size);
+        if (!solutionEdges.has(downEdge)) nonSolutionEdges.push(downEdge);
+      }
+    }
+  }
+
+  const desiredWalls = size === 4 ? 2 : size === 5 ? 4 : 6;
+  const wallEdges = shuffle(nonSolutionEdges, rng).slice(
+    0,
+    Math.min(desiredWalls, nonSolutionEdges.length)
+  );
+
   return {
     size,
     totalCells,
@@ -148,5 +189,6 @@ export function generateZipPathPuzzle(
     checkpoints,
     checkpointCount,
     startCell: solutionPath[0],
+    wallEdges,
   };
 }

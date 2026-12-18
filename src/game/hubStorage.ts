@@ -6,6 +6,7 @@ export interface HubProgressState {
   lastActiveDate: string | null;
   dailyChallengeCompletedDate: string | null;
   bestMatiksScore: number;
+  bestQuizScore: number;
   zipSolvedCount: number;
   sudokuSolvedCount: number;
   dailyMixCompletedCount: number;
@@ -19,6 +20,7 @@ const DEFAULT_HUB_PROGRESS: HubProgressState = {
   lastActiveDate: null,
   dailyChallengeCompletedDate: null,
   bestMatiksScore: 0,
+  bestQuizScore: 0,
   zipSolvedCount: 0,
   sudokuSolvedCount: 0,
   dailyMixCompletedCount: 0,
@@ -56,6 +58,7 @@ export function loadHubProgress(): HubProgressState {
       lastActiveDate,
       dailyChallengeCompletedDate,
       bestMatiksScore: safeNonNegInt(r.bestMatiksScore),
+      bestQuizScore: safeNonNegInt(r.bestQuizScore),
       zipSolvedCount: safeNonNegInt(r.zipSolvedCount),
       sudokuSolvedCount: safeNonNegInt(r.sudokuSolvedCount),
       dailyMixCompletedCount: safeNonNegInt(r.dailyMixCompletedCount),
@@ -97,6 +100,7 @@ export function awardHubXp(
     markDailyActivity?: boolean;
     completeDailyChallenge?: boolean;
     matiksScore?: number;
+    quizScore?: number;
     incrementZip?: boolean;
     incrementSudoku?: boolean;
     incrementDailyMix?: boolean;
@@ -112,6 +116,10 @@ export function awardHubXp(
       options?.matiksScore !== undefined
         ? Math.max(progress.bestMatiksScore, options.matiksScore)
         : progress.bestMatiksScore,
+    bestQuizScore:
+      options?.quizScore !== undefined
+        ? Math.max(progress.bestQuizScore, options.quizScore)
+        : progress.bestQuizScore,
     zipSolvedCount: progress.zipSolvedCount + (options?.incrementZip ? 1 : 0),
     sudokuSolvedCount: progress.sudokuSolvedCount + (options?.incrementSudoku ? 1 : 0),
     dailyMixCompletedCount:

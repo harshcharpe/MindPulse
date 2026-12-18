@@ -4,6 +4,7 @@ import { createSeededRng } from '../../game/prng';
 import { soundEngine } from '../../game/soundEngine';
 import {
   generateZipPathPuzzle,
+  hasWallBetween,
   isAdjacentCell,
   type ZipGridSize,
   type ZipPathPuzzle,
@@ -53,12 +54,13 @@ export function ZipPathMode({
     path.length === puzzle.totalCells &&
     visitedCheckpointMax === puzzle.checkpointCount;
 
+  const fillPercent = Math.round((path.length / puzzle.totalCells) * 100);
   const nextExpectedCheckpoint = Math.min(
     puzzle.checkpointCount,
     visitedCheckpointMax + 1
   );
 
-  // Trigger completion side-effects once when path covers all cells in order
+  // Trigger completion side-effects once when 1 -> N connected and 100% grid cells visited
   useEffect(() => {
     if (!solved || awardedRef.current) return;
     awardedRef.current = true;
@@ -72,18 +74,23 @@ export function ZipPathMode({
   }, [solved, isStageMode, gridSize, onStageComplete, onFinishStandalone]);
 
   const stepOntoCell = useCallback(
-    (targetCell: number, allowJumpBack: boolean) => {
+    (targetCell: number, isTap: boolean) => {
       if (solved) return;
 
       setPath((prev) => {
         const existingIdx = prev.indexOf(targetCell);
         if (existingIdx !== -1) {
-          // Dragging back onto the immediately preceding cell undoes 1 step.
+          // Dragging backward onto the previous cell cleanly undoes 1 step.
           if (prev.length >= 2 && existingIdx === prev.length - 2) {
             setHint(null);
             return prev.slice(0, -1);
           }
-          if (allowJumpBack && existingIdx < prev.length - 1) {
+          // Tapping any numbered node on the path resets the path back to that node.
+          if (isTap && puzzle.checkpoints[targetCell] !== undefined && existingIdx < prev.length - 1) {
+            setHint(null);
+            return prev.slice(0, existingIdx + 1);
+          }
+          if (isTap && existingIdx < prev.length - 1) {
             setHint(null);
             return prev.slice(0, existingIdx + 1);
           }
@@ -95,7 +102,11 @@ export function ZipPathMode({
           return prev;
         }
 
-        // Compute highest checkpoint visited so far in prev.
+        if (hasWallBetween(puzzle.wallEdges, head, targetCell)) {
+          setHint('Blocked by wall barrier');
+          return prev;
+        }
+
         let currentMaxCp = 0;
         for (const c of prev) {
           const cp = puzzle.checkpoints[c];
@@ -103,7 +114,7 @@ export function ZipPathMode({
         }
         const targetCp = puzzle.checkpoints[targetCell];
         if (targetCp !== undefined && targetCp !== currentMaxCp + 1) {
-          setHint(`Connect checkpoint ${currentMaxCp + 1} before ${targetCp}`);
+          setHint(`Connect node ${currentMaxCp + 1} before ${targetCp}`);
           soundEngine.playFailureBuzzer();
           return prev;
         }
@@ -113,7 +124,7 @@ export function ZipPathMode({
           targetCp === puzzle.checkpointCount &&
           nextPath.length < puzzle.totalCells
         ) {
-          setHint(`Visit all ${puzzle.totalCells} cells to finish!`);
+          setHint(`Cover 100% of cells (${puzzle.totalCells - nextPath.length} remaining)`);
         } else {
           setHint(null);
         }
@@ -174,7 +185,35 @@ export function ZipPathMode({
     })
     .join(' ');
 
+  // Convert wall edge keys into SVG barrier line segments in 0..size*100 viewBox
+  const wallLines = useMemo(() => {
+    return puzzle.wallEdges.map((edge) => {
+      const [aStr, bStr] = edge.split('-');
+      const a = Number(aStr);
+      const b = Number(bStr);
+      const r1 = Math.floor(a / puzzle.size);
+      const c1 = a % puzzle.size;
+      const r2 = Math.floor(b / puzzle.size);
+      const c2 = b % puzzle.size;
+
+      // Vertical wall between horizontally adjacent cells
+      if (r1 === r2) {
+        const x = Math.max(c1, c2) * 100;
+        const y1 = r1 * 100 + 8;
+        const y2 = (r1 + 1) * 100 - 8;
+        return { key: edge, x1: x, y1, x2: x, y2 };
+      }
+
+      // Horizontal wall between vertically adjacent cells
+      const y = Math.max(r1, r2) * 100;
+      const x1 = c1 * 100 + 8;
+      const x2 = (c1 + 1) * 100 - 8;
+      return { key: edge, x1, y1: y, x2, y2: y };
+    });
+  }, [puzzle.wallEdges, puzzle.size]);
+
   const xpReward = gridSize === 4 ? 45 : gridSize === 5 ? 65 : 90;
+  const availableSizes: readonly ZipGridSize[] = [5, 6];
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-3 py-2 sm:px-6 sm:py-4">
@@ -191,12 +230,12 @@ export function ZipPathMode({
           <div className="flex items-center gap-2">
             {!isStageMode && (
               <div className="flex items-center gap-1">
-                {([4, 5, 6] as const).map((sz) => (
+                {availableSizes.map((sz) => (
                   <button
                     key={sz}
                     type="button"
                     onClick={() => loadNewPuzzle(sz)}
-                    className={`cursor-pointer rounded-lg px-2 py-0.5 font-mono text-xs font-bold transition-colors ${
+                    className={`cursor-pointer rounded-lg px-2.5 py-0.5 font-mono text-xs font-bold transition-colors ${
                       gridSize === sz
                         ? 'sr-primary-btn'
                         : 'sr-well sr-muted hover:text-[var(--sr-text)]'
@@ -215,41 +254,76 @@ export function ZipPathMode({
 
         {/* Main Puzzle Card */}
         <div className={`sr-glass rounded-3xl p-4 sm:p-5 ${solved ? 'animate-flash-green' : ''}`}>
-          <div className="mb-3 flex items-center justify-between gap-2 text-xs">
-            <span className="sr-muted">
-              Connect <strong className="sr-ink">1 → {puzzle.checkpointCount}</strong> &amp; visit every cell
+          {/* % Grid Filled Progress Pill & Next Node Pill above the board */}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs font-bold ${
+                solved
+                  ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-400/40'
+                  : 'sr-well sr-accent'
+              }`}
+            >
+              {fillPercent}% Grid Filled
             </span>
-            <span className="sr-accent font-mono font-bold">
-              {solved ? 'Complete!' : `Next: #${nextExpectedCheckpoint}`}
+
+            <span className="sr-well sr-ink rounded-full px-3 py-1 font-mono text-xs font-bold">
+              {solved
+                ? `1 → ${puzzle.checkpointCount} Complete`
+                : `Next Node: #${nextExpectedCheckpoint} / ${puzzle.checkpointCount}`}
             </span>
           </div>
 
-          {/* Interactive Grid with SVG Path Overlay */}
+          {/* Interactive Grid with Glowing SVG Path + Wall Barriers */}
           <div
             onPointerMove={handlePointerMove}
-            className="sr-well relative mx-auto aspect-square w-full max-w-[300px] touch-none select-none rounded-2xl p-2 sm:max-w-[330px]"
+            className="sr-well relative mx-auto aspect-square w-full max-w-[300px] touch-none select-none rounded-2xl p-2 sm:max-w-[335px]"
           >
-            {/* Continuous SVG Path */}
+            {/* Glowing Continuous Path & Wall Barriers SVG Overlay */}
             <svg
               viewBox={`0 0 ${puzzle.size * 100} ${puzzle.size * 100}`}
-              className="pointer-events-none absolute inset-2 h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
+              className="pointer-events-none absolute inset-2 z-20 h-[calc(100%-1rem)] w-[calc(100%-1rem)]"
               aria-hidden="true"
             >
               {path.length > 1 && (
-                <polyline
-                  points={polylinePoints}
-                  fill="none"
-                  stroke={solved ? '#34d399' : 'var(--sr-accent)'}
-                  strokeWidth="26"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeOpacity="0.45"
-                />
+                <>
+                  <polyline
+                    points={polylinePoints}
+                    fill="none"
+                    stroke={solved ? '#34d399' : 'var(--sr-accent)'}
+                    strokeWidth="28"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeOpacity="0.28"
+                  />
+                  <polyline
+                    points={polylinePoints}
+                    fill="none"
+                    stroke={solved ? '#34d399' : 'var(--sr-accent)'}
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeOpacity="0.85"
+                  />
+                </>
               )}
+
+              {/* Wall Barriers between cells */}
+              {wallLines.map((w) => (
+                <line
+                  key={w.key}
+                  x1={w.x1}
+                  y1={w.y1}
+                  x2={w.x2}
+                  y2={w.y2}
+                  stroke="#f43f5e"
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                />
+              ))}
             </svg>
 
             <div
-              className="relative z-10 grid h-full w-full gap-1.5"
+              className="relative z-10 grid h-full w-full gap-1"
               style={{
                 gridTemplateColumns: `repeat(${puzzle.size}, minmax(0, 1fr))`,
               }}
@@ -270,28 +344,26 @@ export function ZipPathMode({
                       stepOntoCell(cell, true);
                     }}
                     aria-label={
-                      checkpoint ? `Checkpoint ${checkpoint}` : `Grid cell ${cell + 1}`
+                      checkpoint ? `Node ${checkpoint}` : `Grid cell ${cell + 1}`
                     }
                     className={`flex cursor-pointer items-center justify-center rounded-xl border text-sm font-black transition-all ${
                       isHead
-                        ? 'border-cyan-300 bg-cyan-400/25 shadow-[0_0_14px_rgba(34,211,238,0.45)]'
+                        ? 'border-cyan-300 bg-cyan-400/25 shadow-[0_0_16px_rgba(34,211,238,0.5)]'
                         : inPath
-                          ? 'border-cyan-400/50 bg-cyan-500/15'
+                          ? 'border-cyan-400/45 bg-cyan-500/15'
                           : 'border-[var(--sr-border)] bg-black/15 hover:border-[var(--sr-border-strong)]'
                     }`}
                   >
                     {checkpoint !== undefined ? (
                       <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs font-black sm:h-8 sm:w-8 sm:text-sm ${
+                        className={`relative z-30 flex h-7 w-7 items-center justify-center rounded-full font-mono text-xs font-black shadow-md sm:h-8 sm:w-8 sm:text-sm ${
                           inPath
-                            ? 'bg-emerald-400 text-slate-950 shadow-sm'
+                            ? 'bg-emerald-400 text-slate-950'
                             : 'sr-primary-btn'
                         }`}
                       >
                         {checkpoint}
                       </span>
-                    ) : inPath ? (
-                      <span className="h-2.5 w-2.5 rounded-full bg-cyan-300" />
                     ) : null}
                   </button>
                 );
@@ -304,12 +376,14 @@ export function ZipPathMode({
             {solved ? (
               <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" />
-                Grid Solved! +{xpReward} Brain XP (Total solved: {solvedCount + 1})
+                100% Grid Solved! +{xpReward} Brain XP (Total: {solvedCount + 1})
               </span>
             ) : hint ? (
-              <span className="font-semibold text-amber-400">{hint}</span>
+              <span className="font-semibold text-rose-400">{hint}</span>
             ) : (
-              <span className="sr-muted">Drag or tap adjacent cells from the glowing head</span>
+              <span className="sr-muted">
+                Drag from node 1 through every cell · Tap any node to reset to it
+              </span>
             )}
           </div>
 
